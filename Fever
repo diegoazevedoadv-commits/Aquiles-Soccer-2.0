@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Projeto Aquiles - World Cup Edition</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { 
+            background: #0d0d0d; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            height: 100vh; 
+            color: white; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            overflow: hidden; 
+        }
+        .header {
+            margin-bottom: 6px;
+            text-align: center;
+        }
+        h1 { font-size: 1.2rem; color: #f1c40f; margin-bottom: 2px; }
+        .info-bar { font-size: 0.9rem; color: #bbb; display: flex; gap: 15px; justify-content: center; }
+        canvas { 
+            background: #2e7d32; 
+            border: 4px solid #444; 
+            border-radius: 6px;
+            cursor: crosshair; 
+            touch-action: none; 
+            box-shadow: 0 12px 30px rgba(0,0,0,0.7);
+        }
+        .selector {
+            margin-top: 8px;
+            display: flex;
+            gap: 6px;
+            background: #1a1a1a;
+            padding: 6px;
+            border-radius: 6px;
+            border: 1px solid #444;
+        }
+        button {
+            background: #222;
+            color: white;
+            border: 1px solid #555;
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: 0.2s;
+        }
+        button:hover, button.active {
+            background: #27ae60;
+            border-color: #2ecc71;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🏆 Projeto Aquiles - World Cup Edition</h1>
+        <div class="info-bar">
+            <span>Jogador: <strong id="current-player-name">Aquiles</strong></span>
+            <span>Placar: <span id="score">0</span> / <span id="attempts">0</span></span>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="480"></canvas>
+
+    <div class="selector">
+        <span style="font-size:0.8rem; line-height:24px; color:#aaa;">Atleta:</span>
+        <button onclick="setPlayer('Aquiles', '#cc0000', '2')" class="active" id="btn-Aquiles">Aquiles</button>
+        <button onclick="setPlayer('Neymar Jr', '#f1c40f', '10')" id="btn-Neymar Jr">Neymar Jr</button>
+        <button onclick="setPlayer('Messi', '#3498db', '10')" id="btn-Messi">Messi</button>
+        <button onclick="setPlayer('CR7', '#e74c3c', '7')" id="btn-CR7">CR7</button>
+        <button onclick="setPlayer('Lamine Yamal', '#2c3e50', '19')" id="btn-Lamine Yamal">Lamine Yamal</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let score = 0;
+        let attempts = 0;
+        let gameState = 'idle'; // idle, shooting, resolved
+
+        // Configuração do Jogador Atual
+        let currentPlayer = {
+            name: 'Aquiles',
+            color: '#cc0000',
+            number: '2'
+        };
+
+        let ball = { x: 400, y: 360, radius: 8, tx: 400, ty: 360 };
+        let keeper = { x: 375, y: 125, width: 50, height: 65, targetX: 375 };
+        let reticle = { x: 400, y: 150, alpha: 0 };
+        let statusMessage = "Escolha o canto e mande pro fundo da rede!";
+
+        function setPlayer(name, color, number) {
+            currentPlayer = { name, color, number };
+            document.getElementById('current-player-name').innerText = name;
+            
+            // Atualiza classe ativa dos botões
+            document.querySelectorAll('.selector button').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + name).classList.add('active');
+        }
+
+        function drawField() {
+            // 1. Céu / Fundo superior
+            ctx.fillStyle = '#1c3b2b';
+            ctx.fillRect(0, 0, canvas.width, 90);
+
+            // 2. Painel estilo Copa do Mundo / Estádio
+            ctx.fillStyle = '#0f3854';
+            ctx.fillRect(50, 20, 700, 55);
+            ctx.fillStyle = '#f1c40f';
+            ctx.font = 'bold 14px Arial';
+            ctx.fillText("WORLD CUP 2026   •   PROJETO AQUILES   •   FINAL DE COPA", 220, 52);
+
+            // 3. Gramado em perspectiva
+            ctx.fillStyle = '#2e7d32';
+            ctx.fillRect(0, 90, canvas.width, 390);
+
+            ctx.fillStyle = '#266c29';
+            for(let y = 90; y < canvas.height; y += 40) {
+                ctx.fillRect(0, y, canvas.width, 20);
+            }
+
+            // 4. Linhas da grande área
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(150, 85, 500, 210);
+
+            // Marca do pênalti
+            ctx.beginPath();
+            ctx.arc(400, 360, 4, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+        }
+
+            function drawGoal() {
+            const gx = 180, gy = 85, gw = 440, gh = 105;
+
+            // Fundo da rede com profundidade
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.fillRect(gx, gy, gw, gh);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            for(let x = gx; x <= gx + gw; x += 15) {
+                ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x, gy + gh); ctx.stroke();
+            }
+            for(let y = gy; y <= gy + gh; y += 15) {
+                ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke();
+            }
+
+            // Travas principais do gol
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(gx, gy, gw, gh);
+        }
+
+        function drawKeeper() {
+            ctx.fillStyle = '#2980b9'; // Uniforme do goleiro
+            ctx.fillRect(keeper.x, keeper.y, keeper.width, keeper.height);
+
+            // Luvas
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(keeper.x - 6, keeper.y + 18, 8, 12);
+            ctx.fillRect(keeper.x + keeper.width, keeper.y + 18, 8, 12);
+
+            // Cabeça
+            ctx.beginPath();
+            ctx.arc(keeper.x + keeper.width/2, keeper.y - 8, 9, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffdbac';
+            ctx.fill();
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        function drawPlayerAndBall() {
+            const px = 385;
+            const py = 390;
+
+            // Pernas / Chuteiras
+            ctx.fillStyle = '#111';
+            ctx.fillRect(px + 4, py + 25, 7, 15);
+            ctx.fillRect(px + 19, py + 25, 7, 15);
+
+            // Shorts
+            ctx.fillStyle = '#111';
+            ctx.fillRect(px + 3, py + 16, 24, 12);
+
+            // Camisa customizada do atleta selecionado
+            ctx.fillStyle = currentPlayer.color;
+            ctx.fillRect(px, py, 30, 20);
+
+            // Número nas costas
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.fillText(currentPlayer.number, px + (currentPlayer.number.length > 1 ? 6 : 10), py + 14);
+
+            // Cabeça do jogador de costas
+            ctx.beginPath();
+            ctx.arc(px + 15, py - 6, 7, 0, Math.PI * 2);
+            ctx.fillStyle = '#5c3a21';
+            ctx.fill();
+
+            // A Bola
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        function drawReticle() {
+            if (reticle.alpha > 0) {
+                ctx.strokeStyle = `rgba(0, 255, 0, ${reticle.alpha})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(reticle.x, reticle.y, 12, 0, Math.PI * 2);
+                ctx.stroke();
+
+                const s = 5;
+                ctx.beginPath();
+                ctx.moveTo(reticle.x, reticle.y - 12 - s); ctx.lineTo(reticle.x - 3, reticle.y - 12); ctx.lineTo(reticle.x + 3, reticle.y - 12); ctx.closePath();
+                ctx.moveTo(reticle.x, reticle.y + 12 + s); ctx.lineTo(reticle.x - 3, reticle.y + 12); ctx.lineTo(reticle.x + 3, reticle.y + 12); ctx.closePath();
+                ctx.fillStyle = `rgba(0, 255, 0, ${reticle.alpha})`;
+                ctx.fill();
+
+                reticle.alpha -= 0.03;
+            }
+        }
+
+        function drawUIStatus() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(220, 8, 360, 26);
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(statusMessage, 400, 25);
+            ctx.textAlign = 'left';
+        }
+
+        function update() {
+            if (gameState === 'shooting') {
+                ball.x += (ball.tx - ball.x) * 0.12;
+                ball.y += (ball.ty - ball.y) * 0.12;
+
+                keeper.x += (keeper.targetX - keeper.x) * 0.1;
+
+                if (Math.abs(ball.y - 130) < 10) {
+                    attempts++;
+                    gameState = 'resolved';
+
+                    const isSaved = (ball.x >= keeper.x - 5 && ball.x <= keeper.x + keeper.width + 5);
+                    const isOut = (ball.x < 180 || ball.x > 620 || ball.y < 85);
+
+                    if (isSaved) {
+                        statusMessage = `🧤 Defesa espetacular em cima de ${currentPlayer.name}!`;
+                    } else if (isOut) {
+                        statusMessage = `❌ Passou raspando, mas foi fora!`;
+                    } else {
+                        score++;
+                        statusMessage = `GOOOOL DE ${currentPlayer.name.toUpperCase()}! ⚽🔥`;
+                    }
+
+                    document.getElementById('score').innerText = score;
+                    document.getElementById('attempts').innerText = attempts;
+
+                    setTimeout(resetGame, 1600);
+                }
+            }
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawField();
+            drawGoal();
+            drawKeeper();
+            drawPlayerAndBall();
+            drawReticle();
+            drawUIStatus();
+        }
+
+        function gameLoop() {
+            update();
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetGame() {
+            ball.x = 400; ball.y = 360; ball.tx = 400; ball.ty = 360;
+            keeper.x = 375;
+            gameState = 'idle';
+            statusMessage = `${currentPlayer.name} na bola... Escolha o canto!`;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (gameState !== 'idle') return;
+
+            const rect = canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            ball.tx = clickX;
+            ball.ty = clickY;
+
+            reticle.x = clickX;
+            reticle.y = clickY;
+            reticle.alpha = 1.0;
+
+            keeper.targetX = clickX - (keeper.width / 2);
+            if(keeper.targetX < 180) keeper.targetX = 180;
+            if(keeper.targetX > 620 - keeper.width) keeper.targetX = 620 - keeper.width;
+
+            gameState = 'shooting';
+            statusMessage = "Chutou!";
+        });
+
+        gameLoop();
+    </script>
+</body>
+</html>
